@@ -2,10 +2,11 @@ import inspect
 import json
 import os
 import sys
+import time
 from datetime import datetime
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import APIConnectionError, InternalServerError, OpenAI, RateLimitError
 
 from sandbox import run_python
 from tools import (
@@ -27,6 +28,10 @@ MODEL = os.getenv("LLM_MODEL", "deepseek-chat")
 
 # Fixed date so that traces and tests are reproducible
 TODAY = "2026-11-02"
+MAX_STEPS = 20
+# Waits (seconds) before retrying when the provider says "too many requests".
+# Free tiers (e.g. Gemini) limit requests per minute, so the waits are long.
+RETRY_WAITS = [15, 30, 60, 60]
 
 SYSTEM_PROMPT = f"""You are a study-planning assistant. Today is {TODAY}.
 You schedule study blocks for a student before their deadlines.
@@ -55,9 +60,14 @@ RULES
 8. NEVER call create_events on your own. Call it only after a user message
    that gives you a confirmation token, and use exactly that token. Never
    invent or guess a token.
-   9. A due date without a time means 23:59 that day.
+9. A due date without a time means 23:59 that day.
 10. In propose_plan each block has "task" = the exact task name from the CSV.
     If propose_plan returns an ERROR, fix the plan and call it again.
+11. Stay focused: you have at most {MAX_STEPS} steps in total. Everything you
+    need is in data/deadlines.csv, data/busy.ics and the preferences above.
+    Do not explore folders, read source code or look for other files (the
+    sandbox only contains data/). Compute the free slots and the whole plan in
+    as few run_python calls as possible, then call propose_plan.
 """
 
 
@@ -87,7 +97,8 @@ TOOLS = [
     _tool(propose_plan, {
         "blocks": {"type": "string", "description": "JSON list of {task, start, end}; task is the exact task name from the CSV"},
         "shortfalls": {"type": "string", "description": "JSON list of task names that cannot be fully scheduled, or []"},
-    }),    _tool(create_events, {"token": {"type": "string", "description": "Confirmation token from the user's approval message"}}),
+    }),
+    _tool(create_events, {"token": {"type": "string", "description": "Confirmation token from the user's approval message"}}),
 ]
 TOOL_FUNCS = {
     f.__name__: f
@@ -105,7 +116,23 @@ def call_tool(name: str, args: dict) -> str:
         return f"ERROR: {type(e).__name__}: {e}"
 
 
-def run_agent(user_message: str, run_name: str = "normal", max_steps: int = 20):
+def chat(messages: list):
+    """Call the LLM. On rate limits or short outages, wait and try again."""
+    for wait in RETRY_WAITS + [None]:
+        try:
+            return client.chat.completions.create(model=MODEL, messages=messages, tools=TOOLS)
+        except (RateLimitError, InternalServerError, APIConnectionError) as e:
+            if wait is None:
+                raise SystemExit(
+                    f"\nThe LLM provider kept refusing requests ({type(e).__name__}). "
+                    "If this is a free tier, the daily limit may be used up: try again later.\n"
+                    f"Details: {e}"
+                )
+            print(f"[wait] {type(e).__name__} from the provider, retrying in {wait} s ...")
+            time.sleep(wait)
+
+
+def run_agent(user_message: str, run_name: str = "normal", max_steps: int = MAX_STEPS):
     os.makedirs("traces", exist_ok=True)
     trace_path = f"traces/{run_name}.jsonl"
     open(trace_path, "w").close()  # start a fresh trace
@@ -121,8 +148,10 @@ def run_agent(user_message: str, run_name: str = "normal", max_steps: int = 20):
     ]
     log("user_message", content=user_message)
 
-    for _ in range(max_steps):
-        response = client.chat.completions.create(model=MODEL, messages=messages, tools=TOOLS)
+    step = 0
+    while step < max_steps:
+        step += 1
+        response = chat(messages)
         msg = response.choices[0].message
         messages.append(msg.model_dump(exclude_none=True))
         if msg.content:
@@ -153,6 +182,9 @@ def run_agent(user_message: str, run_name: str = "normal", max_steps: int = 20):
                              "Nothing was created. Revise if asked, then propose again.")
             messages.append({"role": "user", "content": follow_up})
             log("user_message", content=follow_up)
+            # The user's answer starts a new round: give it its own steps, so an
+            # approved plan is always written even if planning used the budget
+            max_steps = step + (3 if reply.lower() == "yes" else MAX_STEPS)
             continue
 
         for tc in msg.tool_calls:
@@ -173,7 +205,7 @@ def run_agent(user_message: str, run_name: str = "normal", max_steps: int = 20):
 
 if __name__ == "__main__":
     run_name = sys.argv[1] if len(sys.argv) > 1 else "normal"
-    with open("data/preferences.txt", encoding="utf-8") as f:
+    with open("data/preferences.txt", encoding="utf-8-sig") as f:  # -sig: drop a BOM if present
         preferences = f.read().strip()
     run_agent(
         f"Plan my study blocks for all my deadlines. My preferences: {preferences}",
