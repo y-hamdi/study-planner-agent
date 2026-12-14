@@ -1,0 +1,29 @@
+﻿TEST 1: normal code
+OK:
+4
+
+
+TEST 2: code with an error
+ERROR:
+Traceback (most recent call last):
+  File "C:\Users\yacin\AppData\Local\Temp\tmpj9t4ytzc\snippet.py", line 1, in <module>
+    print(1 / 0)
+          ~~^~~
+ZeroDivisionError: division by zero
+
+
+TEST 3: infinite loop (wait 10 seconds)
+ERROR: timeout, the code ran longer than 10 seconds.
+
+TEST 4: read a data file
+OK:
+(6, 4)
+
+TEST 5: the code must NOT see .env
+ERROR:
+Traceback (most recent call last):
+  File "C:\Users\yacin\AppData\Local\Temp\tmpt1pzvx57\snippet.py", line 1, in <module>
+    print(open('.env').read())
+          ^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '.env'
+
