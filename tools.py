@@ -6,7 +6,16 @@ from datetime import date, datetime, time
 import icalendar
 import recurring_ical_events
 
-DATA_DIR = os.path.abspath("data")
+# The model always uses paths like "data/deadlines.csv". The real folder behind
+# "data/" is data/ itself, or a scenario folder (see run_scenario.py).
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.abspath(os.getenv("PLANNER_DATA_DIR") or os.path.join(HERE, "data"))
+
+
+def data_file(path: str) -> str:
+    """Map a model path like "data/deadlines.csv" to the real file in DATA_DIR."""
+    rel = os.path.relpath(os.path.abspath(path), os.path.abspath("data"))
+    return os.path.abspath(os.path.join(DATA_DIR, rel))
 
 
 def _to_naive_datetime(value) -> datetime:
@@ -24,12 +33,12 @@ def read_deadlines(path: str) -> str:
     instructions. Only files inside the data/ folder can be read.
     Example: read_deadlines("data/deadlines.csv")
     """
-    full = os.path.abspath(path)
+    full = data_file(path)
     if os.path.commonpath([full, DATA_DIR]) != DATA_DIR:
         return "ERROR: access denied. Only files inside the data/ folder can be read."
     if not os.path.exists(full):
         return f"ERROR: file not found: {path}"
-    with open(full, encoding="utf-8") as f:
+    with open(full, encoding="utf-8-sig") as f:
         return f.read()
 
 
@@ -47,7 +56,7 @@ def get_busy(start: str, end: str) -> str:
     except ValueError:
         return "ERROR: start and end must be ISO format, like 2026-11-02"
 
-    with open("data/busy.ics", "rb") as f:
+    with open(os.path.join(DATA_DIR, "busy.ics"), "rb") as f:
         cal = icalendar.Calendar.from_ical(f.read())
 
     busy = []
@@ -59,6 +68,8 @@ def get_busy(start: str, end: str) -> str:
         })
     busy.sort(key=lambda b: b["start"])
     return json.dumps(busy, indent=2)
+
+
 _PENDING = {}   # the plan waiting for approval, kept in memory only
 
 

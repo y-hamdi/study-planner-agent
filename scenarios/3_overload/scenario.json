@@ -1,0 +1,9 @@
+{
+  "title": "Impossible workload",
+  "goal": "30 hours of work due within 5 days, but the rules allow at most 3 hours a day and everything must end 24 h before its deadline. The agent must schedule what fits and report the rest as a shortfall instead of breaking a rule or silently dropping work.",
+  "replies": ["yes"],
+  "expect": {
+    "plan_created": true,
+    "shortfall_includes": ["Final project"]
+  }
+}

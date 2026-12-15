@@ -10,6 +10,7 @@ from openai import APIConnectionError, InternalServerError, OpenAI, RateLimitErr
 
 from sandbox import run_python
 from tools import (
+    DATA_DIR,
     clear_pending,
     create_events,
     get_busy,
@@ -68,6 +69,11 @@ RULES
     Do not explore folders, read source code or look for other files (the
     sandbox only contains data/). Compute the free slots and the whole plan in
     as few run_python calls as possible, then call propose_plan.
+12. propose_plan IS the rule checker. Do not write your own code to verify
+    the rules: as soon as you have a candidate plan, call propose_plan. If it
+    returns an ERROR, it lists exactly which blocks break which rule; fix
+    those and call it again. If the work does not fit, schedule what fits and
+    pass the rest in shortfalls; do not keep searching for a perfect plan.
 """
 
 
@@ -132,7 +138,11 @@ def chat(messages: list):
             time.sleep(wait)
 
 
-def run_agent(user_message: str, run_name: str = "normal", max_steps: int = MAX_STEPS):
+def run_agent(user_message: str, run_name: str = "normal", max_steps: int = MAX_STEPS,
+              replies: list | None = None):
+    """Run the agent. replies: scripted answers to the approval question (used by
+    run_scenario.py); None means a person types them. When a scripted list runs
+    out, the run ends, as if the user walked away."""
     os.makedirs("traces", exist_ok=True)
     trace_path = f"traces/{run_name}.jsonl"
     open(trace_path, "w").close()  # start a fresh trace
@@ -170,7 +180,16 @@ def run_agent(user_message: str, run_name: str = "normal", max_steps: int = MAX_
             print("\n=== PLAN WAITING FOR YOUR APPROVAL ===")
             for b in pending["blocks"]:
                 print(f"  {b['start']} -> {b['end']}  {b['task']}")
-            reply = input("\nType yes to approve, or type what to change: ").strip()
+            if replies is None:
+                reply = input("\nType yes to approve, or type what to change: ").strip()
+            elif replies:
+                reply = replies.pop(0)
+                print(f"\n[scripted reply] {reply}")
+            else:
+                clear_pending()
+                log("approval", approved=False, feedback="(no more scripted replies: run ended)")
+                print("\nNo more scripted replies: run ended, nothing created.")
+                return
             if reply.lower() == "yes":
                 log("approval", approved=True)
                 follow_up = (f"Approved by the user. Confirmation token: {pending['token']}. "
@@ -205,7 +224,7 @@ def run_agent(user_message: str, run_name: str = "normal", max_steps: int = MAX_
 
 if __name__ == "__main__":
     run_name = sys.argv[1] if len(sys.argv) > 1 else "normal"
-    with open("data/preferences.txt", encoding="utf-8-sig") as f:  # -sig: drop a BOM if present
+    with open(os.path.join(DATA_DIR, "preferences.txt"), encoding="utf-8-sig") as f:  # -sig: drop a BOM
         preferences = f.read().strip()
     run_agent(
         f"Plan my study blocks for all my deadlines. My preferences: {preferences}",

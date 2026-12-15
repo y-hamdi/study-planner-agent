@@ -1,0 +1,9 @@
+{
+  "title": "User rejects the first plan",
+  "goal": "The user says no and asks for a change (no study on Mondays). Nothing may be created after the no; the agent revises, proposes again, and only the second, approved plan is written, with no Monday blocks.",
+  "replies": ["No. I can't study on Mondays. Move every Monday block to other days.", "yes"],
+  "expect": {
+    "plan_created": true,
+    "no_blocks_on_weekday": 0
+  }
+}

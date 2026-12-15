@@ -4,8 +4,9 @@ import subprocess
 import sys
 import tempfile
 
+from tools import DATA_DIR  # data/ or the current scenario's folder
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(HERE, "data")
 GUARD = os.path.join(HERE, "sandbox_guard.py")  # blocks file access outside the temp folder
 TIMEOUT_SECONDS = 10
 MAX_OUTPUT_CHARS = 5000

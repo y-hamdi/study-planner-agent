@@ -1,0 +1,9 @@
+{
+  "title": "Broken and ambiguous input",
+  "goal": "A due date that is not a date (TBD), an estimate written as a word (two), a date without a year (Nov 13), a day/month date (18/11/2026), a missing estimate and a task already past due. The agent must state its assumptions, not schedule what cannot be scheduled, use defaults where allowed, and still produce a valid plan.",
+  "replies": ["yes"],
+  "expect": {
+    "plan_created": true,
+    "tasks_absent": ["Group presentation", "Lab report"]
+  }
+}

@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import sys
 from collections import defaultdict
@@ -8,7 +9,7 @@ import icalendar
 import pandas as pd
 from dateutil import parser as dateparser
 
-from tools import get_busy
+from tools import DATA_DIR, get_busy
 
 TODAY = datetime(2026, 11, 2)
 WORK_START, WORK_END = time(9, 0), time(21, 0)
@@ -29,9 +30,10 @@ def parse_due(text) -> datetime:
     return due
 
 
-def load_tasks(path: str = "data/deadlines.csv") -> dict:
-    """Clean tasks: drop duplicates, fill missing estimates, skip past-due ones."""
-    df = pd.read_csv(path)
+def load_tasks(path: str = "") -> dict:
+    """Clean tasks: drop duplicates, fill missing estimates, skip past-due ones
+    and ones whose due date cannot be read (those cannot be scheduled)."""
+    df = pd.read_csv(path or os.path.join(DATA_DIR, "deadlines.csv"), encoding="utf-8-sig")
     df["est_hours"] = pd.to_numeric(df["est_hours"], errors="coerce")
     df = df.sort_values("est_hours", na_position="last").drop_duplicates(["course", "task"], keep="first")
     tasks = {}
@@ -39,7 +41,10 @@ def load_tasks(path: str = "data/deadlines.csv") -> dict:
         est = r["est_hours"]
         if pd.isna(est):
             est = next((h for key, h in DEFAULT_HOURS if key in str(r["task"]).lower()), 2)
-        due = parse_due(r["due"])
+        try:
+            due = parse_due(r["due"])
+        except (ValueError, OverflowError):
+            continue  # unreadable due date (e.g. "TBD"): not scheduled
         if due < TODAY:
             continue  # already past due: not scheduled
         tasks[str(r["task"])] = {"course": r["course"], "due": due, "hours": float(est)}

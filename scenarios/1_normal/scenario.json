@@ -1,0 +1,9 @@
+{
+  "title": "Normal run",
+  "goal": "The sample data as given: the agent cleans it (duplicate row, missing estimate, mixed date formats, one task already past due), proposes a valid plan, the user approves, plan.ics is written.",
+  "replies": ["yes"],
+  "expect": {
+    "plan_created": true,
+    "tasks_absent": ["Lab report"]
+  }
+}
