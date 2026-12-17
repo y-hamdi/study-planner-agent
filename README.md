@@ -1,4 +1,4 @@
-﻿# 📅 Study Planner Agent
+# 📅 Study Planner Agent
 
 **A tool-calling LLM agent that turns messy deadlines and a busy calendar into a study plan,
 with safety built in: a code sandbox, human approval enforced in code, and prompt-injection resistance.**
